@@ -200,7 +200,8 @@ describe('environment changes in a run', () => {
   });
 });
 
-describe('performance budget: 500-request collection run', () => {
+// A wall-time budget: tried up to three times, so a busy machine doesn't fail it once (a real regression fails all three).
+describe('performance budget: 500-request collection run', { retry: 2 }, () => {
   it('completes in a reasonable time without blocking on any single step', async () => {
     const requests: RunnableRequest[] = Array.from({ length: 500 }, (_, i) => ({
       id: `req-${i}`,

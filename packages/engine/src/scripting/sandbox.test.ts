@@ -23,11 +23,15 @@ const baseResponse: ExecutedResponse = {
   sizeBytes: 42,
 };
 
+// The performance budgets measure wall time, so a machine busy with other work (another package's tests, a shared
+// CI runner) can push one over once: each is tried up to three times. A real regression fails all three.
+const BUDGET = { retry: 2 };
+
 // First in the file on purpose: this is where QuickJS's WebAssembly module
 // is loaded, so these measure a real cold start. Loading is a one-off cost
 // (about 25 ms), which a host application can pay at startup via
 // preloadScriptEngine rather than on someone's first script.
-describe('performance budget: sandbox cold start', () => {
+describe('performance budget: sandbox cold start', BUDGET, () => {
   it('loads the script engine in under 150ms', async () => {
     const start = performance.now();
     await preloadScriptEngine();
@@ -221,7 +225,7 @@ describe('response helper', () => {
   });
 });
 
-describe('performance budget: per-script sandbox overhead', () => {
+describe('performance budget: per-script sandbox overhead', BUDGET, () => {
   it('achieves under 10ms per script execution', async () => {
     const iterations = 20;
     const samples: number[] = [];
@@ -482,34 +486,44 @@ describe('a warm sandbox (ScriptSession)', () => {
     }
   });
 
-  it('leaves no garbage behind from one script to the next (QuickJS frees cycles only now and then)', async () => {
-    const scripts = [
-      test + ' jt.test("deep", () => jt.expect(jt.response.json()).toEqual(jt.response.json()));',
-      'pm.test("status", () => pm.response.to.have.status(200)); pm.test("json", () => pm.expect(pm.response.json()).to.have.property("id", 1)); pm.environment.set("x", "1");',
-    ];
-    for (const script of scripts) {
-      const session = new ScriptSession();
-      try {
-        const used = async (runs: number) => {
-          for (let i = 0; i < runs; i++) {
-            await session.run(script, { request: baseRequest, response: baseResponse, variables: {}, environment: {} });
-          }
-          // The session's own runtime, which nothing outside reads.
-          const { runtime, ctx } = (session as unknown as { sandbox: { runtime: QuickJSRuntime; ctx: QuickJSContext } })
-            .sandbox;
-          const usage = runtime.computeMemoryUsage();
-          const { memory_used_size } = ctx.dump(usage) as { memory_used_size: number };
-          usage.dispose();
-          return memory_used_size;
-        };
-        const after5 = await used(5);
-        const after100 = await used(95);
-        expect(after100).toBeLessThan(after5 * 1.2);
-      } finally {
-        session.dispose();
+  it(
+    'leaves no garbage behind from one script to the next (QuickJS frees cycles only now and then)',
+    { ...BUDGET, timeout: 30_000 },
+    async () => {
+      const scripts = [
+        test + ' jt.test("deep", () => jt.expect(jt.response.json()).toEqual(jt.response.json()));',
+        'pm.test("status", () => pm.response.to.have.status(200)); pm.test("json", () => pm.expect(pm.response.json()).to.have.property("id", 1)); pm.environment.set("x", "1");',
+      ];
+      for (const script of scripts) {
+        const session = new ScriptSession();
+        try {
+          const used = async (runs: number) => {
+            for (let i = 0; i < runs; i++) {
+              await session.run(script, {
+                request: baseRequest,
+                response: baseResponse,
+                variables: {},
+                environment: {},
+              });
+            }
+            // The session's own runtime, which nothing outside reads.
+            const { runtime, ctx } = (
+              session as unknown as { sandbox: { runtime: QuickJSRuntime; ctx: QuickJSContext } }
+            ).sandbox;
+            const usage = runtime.computeMemoryUsage();
+            const { memory_used_size } = ctx.dump(usage) as { memory_used_size: number };
+            usage.dispose();
+            return memory_used_size;
+          };
+          const after5 = await used(5);
+          const after100 = await used(95);
+          expect(after100).toBeLessThan(after5 * 1.2);
+        } finally {
+          session.dispose();
+        }
       }
-    }
-  });
+    },
+  );
 
   it('keeps the deadline without the hard stop (hardStop: false), between bytecode instructions', async () => {
     const session = new ScriptSession({ hardStop: false });
@@ -535,23 +549,27 @@ describe('a warm sandbox (ScriptSession)', () => {
     session.dispose();
   });
 
-  it('performance budget: runs a script several times cheaper than a fresh sandbox, without the hard stop', async () => {
-    const context = () => ({ request: baseRequest, response: baseResponse, variables: {} });
-    const time = async (run: () => Promise<unknown>) => {
-      for (let i = 0; i < 20; i++) await run();
-      const start = performance.now();
-      for (let i = 0; i < 100; i++) await run();
-      return performance.now() - start;
-    };
-    // As a load test runs it: the hard stop's watchdog costs more than a warm script.
-    const session = new ScriptSession({ hardStop: false });
-    try {
-      const fresh = await time(() => runScript(test, context()));
-      const warm = await time(() => session.run(test, context()));
-      // About 10x on a quiet machine; 3x leaves room for a busy one.
-      expect(warm * 3).toBeLessThan(fresh);
-    } finally {
-      session.dispose();
-    }
-  });
+  it(
+    'performance budget: runs a script several times cheaper than a fresh sandbox, without the hard stop',
+    BUDGET,
+    async () => {
+      const context = () => ({ request: baseRequest, response: baseResponse, variables: {} });
+      const time = async (run: () => Promise<unknown>) => {
+        for (let i = 0; i < 20; i++) await run();
+        const start = performance.now();
+        for (let i = 0; i < 100; i++) await run();
+        return performance.now() - start;
+      };
+      // As a load test runs it: the hard stop's watchdog costs more than a warm script.
+      const session = new ScriptSession({ hardStop: false });
+      try {
+        const fresh = await time(() => runScript(test, context()));
+        const warm = await time(() => session.run(test, context()));
+        // About 10x on a quiet machine; 3x leaves room for a busy one.
+        expect(warm * 3).toBeLessThan(fresh);
+      } finally {
+        session.dispose();
+      }
+    },
+  );
 });

@@ -127,7 +127,8 @@ describe('executeRequest: graphql protocol', () => {
   });
 });
 
-describe('performance budget: engine overhead', () => {
+// A wall-time budget: tried up to three times, so a busy machine doesn't fail it once (a real regression fails all three).
+describe('performance budget: engine overhead', { retry: 2 }, () => {
   it('achieves under 5ms of engine overhead per request on loopback', async () => {
     // Loopback network latency is sub-millisecond, so timing executeRequest
     // end-to-end here is a reasonable proxy for "engine overhead excluding

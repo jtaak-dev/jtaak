@@ -749,7 +749,8 @@ describe('listRequestsForNode', () => {
   });
 });
 
-describe('performance budget: 10,000-request collection tree', () => {
+// A wall-time budget: tried up to three times, so a busy machine doesn't fail it once (a real regression fails all three).
+describe('performance budget: 10,000-request collection tree', { retry: 2 }, () => {
   it('loads a 10,000-request tree across 100 folders in under 1 second', () => {
     const db = freshDb();
     const { workspace, apiCollectionId: defaultCollectionId } = seededWorkspace(db);

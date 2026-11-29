@@ -219,7 +219,8 @@ describe('openSseStream', () => {
   });
 });
 
-describe('performance budget: event dispatch latency', () => {
+// A wall-time budget: tried up to three times, so a busy machine doesn't fail it once (a real regression fails all three).
+describe('performance budget: event dispatch latency', { retry: 2 }, () => {
   it('dispatches a message within a few ms of the server writing it (loopback, excluding intentional delay)', async () => {
     let sentAt = 0;
     const url = await startServer((res) => {
