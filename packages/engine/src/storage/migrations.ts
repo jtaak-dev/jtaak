@@ -309,6 +309,15 @@ export const MIGRATIONS: Migration[] = [
       ensureColumn(db, 'mcp_connections', 'mock_json', 'TEXT');
     },
   },
+  {
+    // A top-level collection's own variables (repository.ts's setCollectionVariables): the resolver's
+    // `collection` scope, between the environment and the workspace. Null when it has none.
+    version: 15,
+    name: 'collection variables',
+    up(db) {
+      ensureColumn(db, 'collections', 'variables_json', 'TEXT');
+    },
+  },
 ];
 
 export class DatabaseTooNewError extends Error {

@@ -942,6 +942,9 @@ export interface CollectionNode {
   category: CollectionCategory;
   sortOrder: number;
   createdAt: number;
+  /** A top-level collection's own variables (`setCollectionVariables`): the resolver's `collection` scope for
+   * its requests, folders' included. Absent when it has none, and always on a folder. */
+  variables?: Record<string, string>;
 }
 
 /** Lightweight request summary used for the collection tree — the full
@@ -1355,6 +1358,9 @@ export interface NativeExportFolder {
  * folders always share their collection's. */
 export interface NativeExportCollection extends NativeExportFolder {
   category: CollectionCategory;
+  /** Its own variables (`CollectionNode.variables`), secret-named values blanked unless secrets are included;
+   * absent when it has none. Additive, so it needs no format version bump: older importers ignore it. */
+  variables?: Record<string, string>;
 }
 
 export interface NativeExportEnvironment {

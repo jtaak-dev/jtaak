@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import { createCollectionNode, createRequest } from '../storage/repository.js';
+import { createCollectionNode, createRequest, setCollectionVariables } from '../storage/repository.js';
 import { createResponseExample } from '../storage/examples.js';
 import { exampleRequestFrom } from '../request/exampleRequest.js';
 import { unsupportedPostmanCalls } from '../scripting/postman.js';
@@ -78,6 +78,21 @@ interface PostmanItem {
 interface PostmanCollectionRoot {
   info?: { name?: string };
   item?: PostmanItem[];
+  /** The collection's own variables: Postman's collection scope, which the requests' `{{name}}` falls back to. */
+  variable?: { key?: string; value?: unknown; disabled?: boolean }[];
+}
+
+/** A collection's enabled variables, values as text (Postman allows numbers and booleans). */
+function collectionVariables(collection: PostmanCollectionRoot): Record<string, string> {
+  if (!Array.isArray(collection.variable)) return {};
+  const variables: Record<string, string> = {};
+  for (const entry of collection.variable) {
+    if (typeof entry?.key !== 'string' || !entry.key || entry.disabled === true) continue;
+    const { value } = entry;
+    variables[entry.key] =
+      typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value);
+  }
+  return variables;
 }
 
 function findValue(list: PostmanKeyValue[] | undefined, key: string): string {
@@ -269,6 +284,8 @@ export function importPostmanCollection(
       name: collection.info?.name ?? 'Imported Collection',
       kind: 'collection',
     });
+    const variables = collectionVariables(collection);
+    if (Object.keys(variables).length > 0) setCollectionVariables(db, root.id, variables);
     importItems(db, workspaceId, root.id, collection.item ?? [], counts, warnings);
     return root.id;
   })();

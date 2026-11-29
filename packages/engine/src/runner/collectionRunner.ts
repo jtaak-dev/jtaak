@@ -52,6 +52,14 @@ export interface RunnableRequest {
   id: string;
   name: string;
   config: RequestConfig;
+  /** Its collection's own variables (`CollectionNode.variables`): the `collection` scope it resolves against,
+   * in place of the run's. Absent when its collection has none. */
+  collectionVariables?: Record<string, string>;
+}
+
+/** The scopes a request runs with: the run's, with its collection's variables as the `collection` scope. */
+export function scopesForRequest(request: RunnableRequest, scopes: VariableScope): VariableScope {
+  return request.collectionVariables ? { ...scopes, collection: request.collectionVariables } : scopes;
 }
 
 /**
@@ -108,7 +116,12 @@ export async function runCollection(
       break;
     }
     const request = requests[i];
-    const result = await runRequestWithScripts(request.config, { ...scopes, environment }, profile, runOptions);
+    const result = await runRequestWithScripts(
+      request.config,
+      { ...scopesForRequest(request, scopes), environment },
+      profile,
+      runOptions,
+    );
     if (result.environmentUpdates) environment = applyEnvironmentUpdates(environment, result.environmentUpdates);
 
     if (result.preRequestError || result.sendError) requestsFailedToSend++;
