@@ -58,7 +58,7 @@ function tagPhase(entries: ScriptConsoleEntry[], phase: ScriptLogEntry['phase'])
  * drift in what "running a request" actually means.
  *
  * Scripts see two sets of values. `<namespace>.variables` starts as the
- * environment's values, and what scripts set there lasts only for this
+ * environment's values over the collection's, and what scripts set there lasts only for this
  * request. `<namespace>.environment` is the environment itself: what scripts
  * set there is used by this request too, and comes back as
  * `environmentUpdates` for the caller to keep (say, a token a login
@@ -75,7 +75,9 @@ export async function runRequestWithScripts(
   // A mutable working copy: a pre-request script can set a variable (e.g. a
   // timestamp or a token) that this same request's URL/headers/body then
   // resolve against, before anything is sent over the network.
-  const variables = { ...scopes.environment, ...options.iteration?.data };
+  // Beneath the environment, the collection's own variables, so a script reads them as it would in Postman
+  // (`pm.collectionVariables.get`, `pm.variables.get`). Not the workspace's or global ones: a host may keep secrets there.
+  const variables = { ...scopes.collection, ...scopes.environment, ...options.iteration?.data };
   const environment = { ...scopes.environment };
   const scriptLogs: ScriptLogEntry[] = [];
   // Only when something changed, so results without scripts look as before.

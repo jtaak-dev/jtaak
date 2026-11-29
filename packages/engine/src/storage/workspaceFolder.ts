@@ -120,6 +120,8 @@ interface CollectionFile {
   category: CollectionCategory;
   parentId: string | null;
   order: number;
+  /** A top-level collection's own variables; absent when it has none. */
+  variables?: Record<string, string>;
 }
 
 interface RequestFile {
@@ -170,7 +172,9 @@ export function workspaceFolderFiles(db: Database.Database, workspaceId: string)
   };
 
   const collections = db
-    .prepare('SELECT id, name, kind, category, parent_folder_id, sort_order FROM collections WHERE workspace_id = ?')
+    .prepare(
+      'SELECT id, name, kind, category, parent_folder_id, sort_order, variables_json FROM collections WHERE workspace_id = ?',
+    )
     .all(workspaceId) as {
     id: string;
     name: string;
@@ -178,6 +182,7 @@ export function workspaceFolderFiles(db: Database.Database, workspaceId: string)
     category: CollectionCategory;
     parent_folder_id: string | null;
     sort_order: number;
+    variables_json: string | null;
   }[];
   for (const row of collections) {
     const file: CollectionFile = {
@@ -187,6 +192,8 @@ export function workspaceFolderFiles(db: Database.Database, workspaceId: string)
       category: row.category,
       parentId: row.parent_folder_id,
       order: row.sort_order,
+      ...(row.parent_folder_id === null &&
+        row.variables_json && { variables: JSON.parse(row.variables_json) as Record<string, string> }),
     };
     files[`collections/${row.id}.json`] = serialize(file);
   }
@@ -380,6 +387,12 @@ function parseFolder(files: WorkspaceFolderFiles): ParsedFolder {
         oneOf(file, value, 'category', COLLECTION_CATEGORIES);
         need(file, value, 'order', 'number');
         if (value.parentId !== null) need(file, value, 'parentId', 'string');
+        if (value.variables !== undefined) {
+          need(file, value, 'variables', 'object');
+          for (const v of Object.values(value.variables as Json)) {
+            if (typeof v !== 'string') throw invalid(file, '"variables" must map names to text.');
+          }
+        }
         break;
       case 'requests':
         need(file, value, 'collectionId', 'string');
@@ -590,6 +603,11 @@ function upsertCollection(db: Database.Database, workspaceId: string, v: Json, n
      ON CONFLICT(id) DO UPDATE SET parent_folder_id = excluded.parent_folder_id, name = excluded.name,
        kind = excluded.kind, category = excluded.category, sort_order = excluded.sort_order`,
   ).run(v.id, workspaceId, v.parentId, v.name, v.kind, v.category, v.order, now);
+  const variables = v.parentId === null && v.variables ? (v.variables as Record<string, string>) : {};
+  db.prepare('UPDATE collections SET variables_json = ? WHERE id = ?').run(
+    Object.keys(variables).length > 0 ? JSON.stringify(variables) : null,
+    v.id,
+  );
 }
 
 function upsertRequest(db: Database.Database, v: Json, now: number): void {
@@ -777,6 +795,10 @@ export function findWorkspaceCredentials(files: WorkspaceFolderFiles): Workspace
       const config = (value.config ?? {}) as Json;
       fields.push(...keyValueFindings(config.params, 'params'), ...keyValueFindings(config.headers, 'headers'));
       fields.push(...authFindings(config.auth, 'auth'));
+    } else if (place.kind === 'collections' && value.variables && typeof value.variables === 'object') {
+      for (const [name, v] of Object.entries(value.variables as Record<string, string>)) {
+        if (isSecretName(name) && blank(v) !== v) fields.push(`variables.${name}`);
+      }
     } else if (place.kind === 'environments' && Array.isArray(value.variables)) {
       for (const v of value.variables as { name: string; value: string; secret?: boolean }[]) {
         if (!v.secret && isSecretName(v.name) && blank(v.value) !== v.value) fields.push(`variables.${v.name}`);

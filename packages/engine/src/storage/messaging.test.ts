@@ -135,7 +135,9 @@ describe('migration 4', () => {
         sort_order INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL
       );
-      INSERT INTO collections_v3 SELECT * FROM collections WHERE category != 'messaging';
+      INSERT INTO collections_v3
+        SELECT id, workspace_id, parent_folder_id, name, kind, category, sort_order, created_at
+        FROM collections WHERE category != 'messaging';
       DELETE FROM workspace_seeds WHERE category = 'messaging';
       DROP TABLE collections;
       ALTER TABLE collections_v3 RENAME TO collections;

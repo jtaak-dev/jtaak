@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import {
   COLLECTION_CATEGORIES,
   getCollectionTree,
+  getCollectionVariables,
   getMcpTree,
   getMessagingTree,
   getWebSocketTree,
@@ -279,8 +280,13 @@ function toFolder(ctx: ExportContext, node: AnyTreeNode): NativeExportFolder {
 }
 
 function toCollection(ctx: ExportContext, node: AnyTreeNode): NativeExportCollection {
-  // `category` first so it reads naturally at the top of each collection.
-  return { category: node.category, ...toFolder(ctx, node) };
+  // `category` first so it reads naturally at the top of each collection, its variables after its contents.
+  const variables = 'variables' in node && node.variables && Object.keys(node.variables).length > 0 && node.variables;
+  return {
+    category: node.category,
+    ...toFolder(ctx, node),
+    ...(variables && { variables: ctx.includeSecrets ? variables : stripVariables(variables) }),
+  };
 }
 
 function categoryTree(db: Database.Database, workspaceId: string, category: CollectionCategory): AnyTreeNode[] {
@@ -323,7 +329,9 @@ export function exportNative(
     if (!row) throw new Error('That collection or folder no longer exists.');
     const node = findNode(categoryTree(db, workspaceId, row.category), target.nodeId);
     if (!node) throw new Error('That collection or folder no longer exists.');
-    roots = [node];
+    // A folder exported on its own becomes the file's collection, and takes its collection's variables along.
+    const variables = getCollectionVariables(db, target.nodeId);
+    roots = [Object.keys(variables).length > 0 ? { ...node, variables } : node];
   } else if (target.scope === 'category') {
     roots = categoryTree(db, workspaceId, target.category);
   } else if (target.scope === 'environment') {

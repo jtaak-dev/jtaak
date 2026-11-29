@@ -211,7 +211,7 @@ export {
 } from './scripting/connectionTests.js';
 
 export type { RunnableRequest } from './runner/collectionRunner.js';
-export { runCollection, type RunCollectionOptions } from './runner/collectionRunner.js';
+export { runCollection, scopesForRequest, type RunCollectionOptions } from './runner/collectionRunner.js';
 export {
   runnableRequestsFromExport,
   type ExportedRequest,
@@ -313,6 +313,8 @@ export {
   DEFAULT_WORKSPACE_NAME,
   createCollectionNode,
   renameCollectionNode,
+  setCollectionVariables,
+  getCollectionVariables,
   deleteCollectionNode,
   moveCollectionNode,
   reorderCollectionNodes,

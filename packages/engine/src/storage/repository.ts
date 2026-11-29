@@ -34,6 +34,8 @@ interface CollectionRow {
   category: CollectionCategory;
   sort_order: number;
   created_at: number;
+  /** A top-level collection's own variables (JSON), from migration 15; null when it has none. */
+  variables_json?: string | null;
 }
 
 interface RequestRow {
@@ -58,7 +60,12 @@ function toCollectionNode(row: CollectionRow): CollectionNode {
     category: row.category,
     sortOrder: row.sort_order,
     createdAt: row.created_at,
+    ...(row.parent_folder_id === null && row.variables_json && { variables: parseVariables(row.variables_json) }),
   };
+}
+
+function parseVariables(json: string): Record<string, string> {
+  return JSON.parse(json) as Record<string, string>;
 }
 
 function toRequestSummary(row: RequestRow): SavedRequestSummary {
@@ -283,6 +290,41 @@ export function createCollectionNode(
     node.createdAt,
   );
   return node;
+}
+
+/**
+ * Sets a top-level collection's own variables, replacing the last set: `{{name}}` in its requests resolves to
+ * them after the environment (the resolver's `collection` scope). A folder has none of its own; it uses its
+ * collection's.
+ */
+export function setCollectionVariables(
+  db: Database.Database,
+  collectionId: string,
+  variables: Record<string, string>,
+): void {
+  const row = db.prepare('SELECT parent_folder_id FROM collections WHERE id = ?').get(collectionId) as
+    { parent_folder_id: string | null } | undefined;
+  if (!row) throw new Error('That collection no longer exists.');
+  if (row.parent_folder_id !== null) {
+    throw new Error("Only a top-level collection has variables; a folder uses its collection's.");
+  }
+  const json = Object.keys(variables).length > 0 ? JSON.stringify(variables) : null;
+  db.prepare('UPDATE collections SET variables_json = ? WHERE id = ?').run(json, collectionId);
+}
+
+/** The variables of the top-level collection a collection or folder is in; an empty object when it has none. */
+export function getCollectionVariables(db: Database.Database, nodeId: string): Record<string, string> {
+  const row = db
+    .prepare(
+      `WITH RECURSIVE ancestors(id, parent_folder_id, variables_json) AS (
+         SELECT id, parent_folder_id, variables_json FROM collections WHERE id = ?
+         UNION ALL
+         SELECT c.id, c.parent_folder_id, c.variables_json FROM collections c JOIN ancestors a ON c.id = a.parent_folder_id
+       )
+       SELECT variables_json FROM ancestors WHERE parent_folder_id IS NULL`,
+    )
+    .get(nodeId) as { variables_json: string | null } | undefined;
+  return row?.variables_json ? parseVariables(row.variables_json) : {};
 }
 
 export function renameCollectionNode(db: Database.Database, id: string, name: string): void {

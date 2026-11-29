@@ -32,6 +32,8 @@ export function runnableRequestsFromExport(
     .filter(Boolean);
   let matched = !wanted;
 
+  // The variables of the collection being walked: each of its requests carries them.
+  let collectionVariables: Record<string, string> | undefined;
   const walk = (folder: NativeExportFolder, path: string[], inside: boolean) => {
     const here = [...path, folder.name];
     // A folder matches by its full path, or by its own name alone.
@@ -49,6 +51,7 @@ export function runnableRequestsFromExport(
           name: item.name,
           path: here,
           config: { ...item.config, id: `${here.join('/')}#${index}`, name: item.name },
+          ...(collectionVariables && { collectionVariables }),
         };
         (RUNNABLE.includes(item.config.protocol ?? 'http') ? requests : skipped).push(request);
       });
@@ -56,7 +59,10 @@ export function runnableRequestsFromExport(
     for (const child of folder.folders) walk(child, here, take);
   };
   for (const collection of doc.collections) {
-    if (collection.category === 'api') walk(collection, [], false);
+    if (collection.category !== 'api') continue;
+    collectionVariables =
+      collection.variables && Object.keys(collection.variables).length > 0 ? collection.variables : undefined;
+    walk(collection, [], false);
   }
   if (!matched) throw new Error(`No collection or folder named "${selection.folder}" in the file.`);
   return { requests, skipped };

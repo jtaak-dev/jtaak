@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import {
   createCollectionNode,
+  setCollectionVariables,
   createEnvironment,
   createMcpServerConnection,
   setMcpServerMock,
@@ -530,7 +531,12 @@ export function validateNativeExport(
       collections: arr(doc.collections, 'collections').map((value, i): NativeExportCollection => {
         const path = `collections[${i}]`;
         const category = oneOf(obj(value, path).category, CATEGORIES, `${path}.category`);
-        return { category, ...folder(value, category, path, 0) };
+        const variables = obj(value, path).variables;
+        return {
+          category,
+          ...folder(value, category, path, 0),
+          ...(variables !== undefined && { variables: stringRecord(variables, `${path}.variables`) }),
+        };
       }),
       environments: (doc.environments === undefined ? [] : arr(doc.environments, 'environments')).map((e, i) =>
         environment(e, `environments[${i}]`),
@@ -720,6 +726,7 @@ export function importNative(
         kind: 'collection',
         category: c.category,
       });
+      if (c.variables && Object.keys(c.variables).length > 0) setCollectionVariables(db, root.id, c.variables);
       result.collections.push({ id: root.id, name: root.name, category: root.category });
       insertContents(root.id, c);
     }
