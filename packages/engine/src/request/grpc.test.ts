@@ -191,7 +191,8 @@ describe('executeGrpcUnaryCall', () => {
   });
 });
 
-describe('performance budget: unary call overhead', () => {
+// A wall-time budget: tried up to three times, so a busy machine doesn't fail it once (a real regression fails all three).
+describe('performance budget: unary call overhead', { retry: 2 }, () => {
   it('completes a local unary call with overhead comparable to the HTTP budget', async () => {
     port = await startGreeterServer();
     const iterations = 10;

@@ -222,7 +222,8 @@ describe('stdio commands and arguments, as written', () => {
   });
 });
 
-describe('performance budget', () => {
+// A wall-time budget: tried up to three times, so a busy machine doesn't fail it once (a real regression fails all three).
+describe('performance budget', { retry: 2 }, () => {
   it('completes the initialize handshake round-trip in under 100ms over local stdio', async () => {
     // Each iteration spawns a real new Node process — cold process-start
     // time (dominated by Node's own startup, not the JSON-RPC round trip

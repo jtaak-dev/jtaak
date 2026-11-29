@@ -320,7 +320,8 @@ describe('importPostmanCollection', () => {
   });
 });
 
-describe('performance budget: 5,000-request Postman collection import', () => {
+// A wall-time budget: tried up to three times, so a busy machine doesn't fail it once (a real regression fails all three).
+describe('performance budget: 5,000-request Postman collection import', { retry: 2 }, () => {
   it('imports in under 5 seconds', () => {
     const db = freshDb();
     const { workspace } = getOrCreateDefaultWorkspace(db);

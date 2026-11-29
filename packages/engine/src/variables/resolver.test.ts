@@ -49,7 +49,8 @@ describe('resolveDeep', () => {
   });
 });
 
-describe('performance budget: resolving a request with 50 variables', () => {
+// A wall-time budget: tried up to three times, so a busy machine doesn't fail it once (a real regression fails all three).
+describe('performance budget: resolving a request with 50 variables', { retry: 2 }, () => {
   it('achieves under 2ms', () => {
     const variables: Record<string, string> = {};
     for (let i = 0; i < 50; i++) variables[`var${i}`] = `value-${i}`;

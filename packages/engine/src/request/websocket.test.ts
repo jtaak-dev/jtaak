@@ -148,7 +148,8 @@ describe('openWebSocketStream', () => {
   });
 });
 
-describe('performance budget: local echo round-trip', () => {
+// A wall-time budget: tried up to three times, so a busy machine doesn't fail it once (a real regression fails all three).
+describe('performance budget: local echo round-trip', { retry: 2 }, () => {
   it('completes a send-to-echo round trip in under 20ms on loopback', async () => {
     const url = await startEchoServer();
     const events: StreamEvent[] = [];

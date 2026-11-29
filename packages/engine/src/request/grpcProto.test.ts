@@ -86,7 +86,8 @@ describe('parseGrpcProto', () => {
   });
 });
 
-describe('performance budget: proto parse', () => {
+// A wall-time budget: tried up to three times, so a busy machine doesn't fail it once (a real regression fails all three).
+describe('performance budget: proto parse', { retry: 2 }, () => {
   it('parses and summarizes a typical proto file in under 200ms', () => {
     clearGrpcProtoCache();
     const start = performance.now();
